@@ -1,0 +1,19 @@
+# Files and directories to ignore in Docker build context
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.env
+.venv
+pip-log.txt
+pip-delete-this-directory.txt
+.git/
+.gitignore
+Dockerfile
+.dockerignore
+.vscode/
+.idea/
+.DS_Store
