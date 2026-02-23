@@ -15,6 +15,10 @@
     padding: 0;
 }
 
+.hidden {
+    display: none !important;
+}
+
 body {
     font-family: 'Outfit', sans-serif;
     height: 100vh;
@@ -38,7 +42,7 @@ body {
     /* Original Gradient */
     background: linear-gradient(-45deg, #ee7752, #e73c7e, #23a6d5, #23d5ab);
     background-size: 400% 400%;
-    animation: gradient 15s ease infinite;
+    animation: gradient 45s ease infinite;
     z-index: -1;
 }
 
@@ -122,7 +126,8 @@ body {
     background: rgba(255, 255, 255, 0.4);
     padding: 1rem;
     border-radius: 12px;
-    margin: 1rem 0;
+    margin: 1rem auto;
+    max-width: 450px;
     text-align: left;
     border: 1px solid rgba(255, 255, 255, 0.5);
 }
@@ -229,6 +234,11 @@ h1 {
     font-size: 2.2rem;
     /* Increased */
     margin-bottom: 0.5rem;
+    color: var(--primary);
+    /* Default color for semantic consistency */
+}
+
+.gradient-text {
     background: linear-gradient(45deg, var(--primary), #8e2de2);
     background-clip: text;
     -webkit-background-clip: text;
@@ -463,7 +473,7 @@ h2 {
 }
 
 .player-question-text {
-    text-align: center;
+    text-align: left;
     font-size: 1.4rem;
     margin-bottom: 2rem;
     color: var(--text);

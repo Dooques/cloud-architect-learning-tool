@@ -1,17 +1,23 @@
 import * as CONST from '../core/constants.js';
 import * as STATE from '../core/state.js';
 import * as SPEECH from './speech.js';
+import * as AUDIO from './audio.js';
 
 export async function loadQuestions() {
     try {
         const response = await fetch('questions.json');
         const questions = await response.json();
 
-        // Map "answer" (e.g. "A") to "correct" (index 0)
+        // Map "answer" (e.g. "A" or "A, B") to "correct" (array of indices)
         questions.forEach(q => {
             if (q.answer) {
-                const firstLetter = q.answer[0].toUpperCase();
-                q.correct = firstLetter.charCodeAt(0) - 65;
+                // Split by comma and space, map letters to indices
+                q.correct = q.answer.split(/,?\s+/).map(letter => {
+                    const firstLetter = letter[0].toUpperCase();
+                    return firstLetter.charCodeAt(0) - 65;
+                });
+            } else {
+                q.correct = [];
             }
         });
 
@@ -41,6 +47,7 @@ export function showRandomQuestion() {
     CONST.questionText.textContent = questionObj.question;
     CONST.optionsContainer.innerHTML = '';
     CONST.feedbackArea.classList.add('hidden');
+    STATE.setPlayerVote(null); // Reset selections for new question
 
     // Multiplayer: Host Broadcast
     if (STATE.gameMode === 'host') {
@@ -62,30 +69,36 @@ export function showRandomQuestion() {
         btn.appendChild(textSpan);
 
         if (STATE.gameMode === 'host') {
-            const pill = document.createElement('span');
-            pill.className = 'vote-pill';
-            pill.textContent = '0 of 0';
-            btn.appendChild(pill);
-
             btn.onclick = () => {
-                // Feature: Host can now vote
-                STATE.setPlayerVote(index); // Reuse playerVote for visual feedback
+                const questionObj = STATE.questions[STATE.currentQuestionIndex];
+                const isMulti = questionObj.correct.length > 1;
+                // Feature: Host/Single Player toggling
+                STATE.setPlayerVote(index, isMulti);
+                AUDIO.playPopSound();
+
+                // MULTIPLAYER: Send all toggled indices
                 fetch('/api/vote', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ userId: STATE.userId, voteIndex: index })
+                    body: JSON.stringify({ userId: STATE.userId, voteIndices: STATE.playerVote })
                 });
 
-                // Highlight choice
-                Array.from(CONST.optionsContainer.children).forEach(c => {
-                    c.classList.remove('selected');
-                    c.style.opacity = '0.5';
+                // Highlight toggled state
+                Array.from(CONST.optionsContainer.children).forEach((c, idx) => {
+                    if (STATE.playerVote.includes(idx)) {
+                        c.classList.add('selected');
+                        c.style.opacity = '1';
+                    } else {
+                        c.classList.remove('selected');
+                        c.style.opacity = '0.7';
+                    }
                 });
-                btn.classList.add('selected');
-                btn.style.opacity = '1';
             };
         } else {
-            btn.onclick = () => handleAnswer(index, btn);
+            btn.onclick = () => {
+                AUDIO.playPopSound();
+                handleAnswer(index, btn);
+            };
         }
         CONST.optionsContainer.appendChild(btn);
     });
@@ -97,29 +110,39 @@ export function showRandomQuestion() {
     STATE.updateScoreUI(CONST.scoreDisplay);
 }
 
+// js/modules/quiz.js
 export function handleAnswer(selectedIndex, btnElement) {
     const questionObj = STATE.questions[STATE.currentQuestionIndex];
-    const isCorrect = selectedIndex === questionObj.correct;
+    // isCorrect if all correct indices are selected and no wrong ones are selected
+    const correctIndices = questionObj.correct || [];
+    const userIndices = STATE.playerVote;
+
+    const isCorrect = correctIndices.length === userIndices.length &&
+        correctIndices.every(val => userIndices.includes(val));
 
     if (STATE.gameMode === 'host') {
         fetch('/api/reveal', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ question: questionObj, selectedIndex })
+            body: JSON.stringify({ question: questionObj, selectedIndices: userIndices })
         });
     }
 
     const options = CONST.optionsContainer.querySelectorAll('.option-btn');
     options.forEach((opt, idx) => {
         opt.disabled = true;
-        if (idx === questionObj.correct) opt.classList.add('correct');
-        else if (idx === selectedIndex) opt.classList.add('wrong');
+        if (correctIndices.includes(idx)) {
+            opt.classList.add('correct');
+        } else if (userIndices.includes(idx)) {
+            opt.classList.add('wrong');
+        }
     });
 
     let resultSpeech = isCorrect ? "Correct!" : "Incorrect.";
     if (!isCorrect) {
         const letters = ['A', 'B', 'C', 'D'];
-        resultSpeech += ` The answer is ${letters[questionObj.correct]}.`;
+        const correctLetters = correctIndices.map(i => letters[i]).join(" and ");
+        resultSpeech += ` The answer is ${correctLetters}.`;
     }
 
     if (STATE.gameMode !== 'player') {

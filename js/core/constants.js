@@ -3,6 +3,7 @@ export const startScreen = document.getElementById('start-screen');
 export const quizScreen = document.getElementById('quiz-screen');
 export const waitingRoom = document.getElementById('waiting-room');
 export const playerView = document.getElementById('player-view');
+export const joinNicknameScreen = document.getElementById('join-nickname-screen');
 export const revisionScreen = document.getElementById('revision-screen');
 
 // Core Buttons
@@ -32,6 +33,14 @@ export const playersOnlineBadge = document.getElementById('players-online-badge'
 export const hostStatusBadge = document.getElementById('host-status-badge');
 export const acceptVoteBtn = document.getElementById('accept-vote-btn');
 export const hostPlayerCount = document.getElementById('host-player-count');
+export const hostNameDisplay = document.getElementById('host-name-display');
+export const playerList = document.getElementById('player-list');
+export const participantPlayerList = document.getElementById('participant-player-list');
+export const participantWaitingRoom = document.getElementById('participant-waiting-room');
+export const playerStatusLarge = document.getElementById('player-status-large');
+export const exitQuizBtn = document.getElementById('exit-quiz-btn');
+export const hostLiveSummary = document.getElementById('host-live-summary');
+export const playerLiveSummary = document.getElementById('player-live-summary');
 export const beginSessionBtn = document.getElementById('begin-session-btn');
 
 // Settings & Voice Controls
@@ -47,6 +56,11 @@ export const resetProgressBtn = document.getElementById('reset-progress-btn');
 export const settingsToggle = document.getElementById('settings-toggle');
 export const quizSettingsMount = document.getElementById('quiz-settings-mount');
 export const settingsContainer = document.querySelector('.settings-container');
+export const nicknameInput = document.getElementById('nickname-input');
+export const nicknameTitle = document.getElementById('nickname-title');
+export const nicknameSubtitle = document.getElementById('nickname-subtitle');
+export const confirmJoinBtn = document.getElementById('confirm-join-btn');
+export const backToHomeBtn = document.getElementById('back-to-home-btn');
 
 // Review UI
 export const reviewToggle = document.getElementById('review-toggle');

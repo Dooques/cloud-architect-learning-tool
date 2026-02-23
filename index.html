@@ -18,8 +18,8 @@
     <div class="app-container">
         <div class="glass-container">
             <!-- Welcome Screen -->
-            <div id="start-screen" class="screen-content active">
-                <h1>Ready to Revise? 🚀</h1>
+            <div id="start-screen" class="screen-content active" style="text-align: center;">
+                <h1 class="gradient-text">Ready to Revise? 🚀</h1>
                 <p>I'll ask you random questions for the Cloud Digital Leader exam.</p>
 
                 <div class="settings-container">
@@ -42,10 +42,10 @@
                                 value="1.5"></label>
                     </div>
                     <button id="reset-progress-btn" class="secondary-btn"
-                        style="margin-top: 1rem; width: 100%; border-color: var(--error); color: var(--error);">🗑️
+                        style="margin-top: 1rem; border-color: var(--error); color: var(--error);">🗑️
                         Reset
                         Progress</button>
-                    <button id="test-voice-btn" class="secondary-btn" style="margin-top: 0.5rem; width: 100%;">🔊 Test
+                    <button id="test-voice-btn" class="secondary-btn" style="margin-top: 0.5rem;">🔊 Test
                         Voice</button>
                 </div>
 
@@ -56,20 +56,49 @@
                     <button id="join-btn" class="primary-btn" style="flex: 1; background: var(--accent);">Join Game
                         📱</button>
                 </div>
-                <button id="start-btn" class="primary-btn" style="width: 100%;">Let's Go! (Single Player)</button>
-                <h1 id="big-message" class="hidden" style="margin-top: 2rem; font-size: 3rem; color: var(--primary);">
+                <button id="start-btn" class="primary-btn">Let's Go! (Single Player)</button>
+                <h1 id="big-message" class="hidden gradient-text" style="margin-top: 2rem; font-size: 3rem;">
                     Ok,
                     let's get started!</h1>
             </div>
 
+            <!-- Join Nickname Screen -->
+            <div id="join-nickname-screen" class="screen-content hidden" style="text-align: center;">
+                <h1 id="nickname-title" class="gradient-text" style="margin-top: 2rem;">What's your name? 🤔</h1>
+                <p id="nickname-subtitle" class="subtitle">Enter a nickname to join the game.</p>
+                <div class="settings-container">
+                    <label for="nickname-input">Nickname:</label>
+                    <input type="text" id="nickname-input" placeholder="e.g. CloudMaster"
+                        style="width: 100%; padding: 0.8rem; border-radius: 8px; border: 1px solid rgba(0,0,0,0.1); font-family: inherit; font-size: 1rem; margin-bottom: 1rem;">
+                </div>
+                <button id="confirm-join-btn" class="primary-btn" style="width: 100%;">Confirm & Join ➜</button>
+                <button id="back-to-home-btn" class="secondary-btn"
+                    style="width: 100%; margin-top: 0.5rem;">Back</button>
+            </div>
+
             <!-- Host Waiting Room -->
             <div id="waiting-room" class="screen-content hidden" style="text-align: center;">
-                <h1 style="margin-top: 2rem;">Waiting Room 🏠</h1>
-                <p class="subtitle">Players are joining...</p>
+                <div class="header" style="margin-bottom: 2rem;">
+                    <span class="badge"
+                        style="background: rgba(52, 168, 83, 0.1); color: var(--secondary); margin-bottom: 1rem;">Hosting
+                        Room 🏠</span>
+                    <h1 id="host-name-display" style="font-size: 2rem; margin: 0.5rem 0; color: var(--primary);"></h1>
+                    <p class="subtitle">Players are joining your session.</p>
+                </div>
+
                 <div id="host-player-count"
-                    style="font-size: 4rem; font-weight: 800; color: var(--primary); margin: 2rem 0;">0</div>
-                <p style="margin-bottom: 2rem;">Players Connected</p>
-                <button id="begin-session-btn" class="primary-btn" style="width: 100%;">Begin Session ➜</button>
+                    style="font-size: 5rem; font-weight: 800; color: var(--primary); margin: 2rem 0; line-height: 1;">0
+                </div>
+                <p
+                    style="margin-bottom: 2rem; font-weight: 600; color: var(--text-light); text-transform: uppercase; letter-spacing: 1px;">
+                    Participants Connected</p>
+
+                <div id="player-list"
+                    style="display: flex; flex-direction: column; gap: 0.6rem; align-items: center; margin-bottom: 3rem; min-height: 50px; background: rgba(0,0,0,0.02); padding: 1rem; border-radius: 16px;">
+                    <!-- Player tags will be injected here -->
+                </div>
+                <button id="begin-session-btn" class="primary-btn"
+                    style="width: 100%; padding: 1.2rem; font-size: 1.2rem;">Begin Session ➜</button>
             </div>
 
             <!-- Player View Overlay -->
@@ -80,13 +109,31 @@
                     <span id="host-status-badge" class="badge"
                         style="background: rgba(234, 67, 53, 0.1); color: var(--error);">Host Offline</span>
                     <div id="player-status-badge" class="status-pill">Connecting...</div>
+                    <button id="exit-quiz-btn" class="badge"
+                        style="cursor: pointer; background: rgba(0,0,0,0.05); margin-left: auto; border: none;">🏠
+                        Home</button>
+                </div>
+                <!-- Participant List for Everyone -->
+                <div id="participant-player-list"
+                    style="display: flex; flex-direction: column; gap: 0.4rem; align-items: center; margin-top: 1rem; border-bottom: 1px solid rgba(0,0,0,0.05); padding-bottom: 1rem;">
+                    <!-- Player tags -->
                 </div>
 
                 <div class="player-body">
-                    <h1 id="player-big-message" class="hidden"
+                    <h1 id="player-big-message" class="hidden gradient-text"
                         style="text-align: center; font-size: 3rem; color: var(--primary); margin-bottom: 2rem;"></h1>
 
-                    <h2 id="player-question" class="player-question-text"></h2>
+                    <!-- Participant Waiting Room Section -->
+                    <div id="participant-waiting-room" style="text-align: center; margin-top: 2rem;">
+                        <h1 class="gradient-text" style="font-size: 2.5rem; margin-bottom: 1rem;">Waiting Room 🏠</h1>
+                        <div id="player-status-large"
+                            style="font-size: 1.8rem; font-weight: bold; color: var(--secondary); margin: 2rem 0; background: rgba(66, 133, 244, 0.05); padding: 2rem; border-radius: 12px;">
+                            Waiting for Host... ⏳
+                        </div>
+                        <p class="subtitle">Once the host starts, the questions will appear here!</p>
+                    </div>
+
+                    <h2 id="player-question" class="player-question-text hidden"></h2>
                     <div id="player-status" class="hidden">Connecting... ⏳</div>
 
                     <button id="player-retry-btn" class="secondary-btn hidden"
@@ -95,6 +142,8 @@
                     <div id="player-options" class="options-grid hidden">
                         <!-- Option buttons injected here -->
                     </div>
+                    <div id="player-live-summary" class="hidden"
+                        style="margin-top: 1.5rem; border-top: 1px solid rgba(0,0,0,0.05); padding-top: 1rem;"></div>
 
                     <div id="player-result-container" class="hidden">
                         <div id="player-result" class="result-card">
@@ -143,6 +192,8 @@
                         style="margin-top: 1.5rem; background: var(--secondary); width: 100%;">Accept Vote & Reveal
                         Answer
                         🗳️</button>
+                    <div id="host-live-summary" class="hidden"
+                        style="margin-top: 1.5rem; border-top: 1px solid rgba(0,0,0,0.05); padding-top: 1rem;"></div>
 
                     <div id="feedback-area" class="feedback hidden">
                         <h3 id="feedback-title"></h3>

@@ -12,7 +12,8 @@ if (!storedUserId) {
     sessionStorage.setItem('cdl_userId', storedUserId);
 }
 export const userId = storedUserId;
-export let playerVote = null;
+export let nickname = localStorage.getItem('cdl_nickname') || '';
+export let playerVote = [];
 
 // Persistence
 let storedHistory = localStorage.getItem('cdl_sessionHistory');
@@ -29,7 +30,35 @@ export function setCurrentQuestionIndex(index) { currentQuestionIndex = index; }
 export function setScore(s) { score = s; }
 export function incrementScore() { score++; }
 export function setGameMode(mode) { gameMode = mode; }
-export function setPlayerVote(vote) { playerVote = vote; }
+export function setPlayerVote(index, isMulti = false) {
+    if (index === null) {
+        playerVote = [];
+        return;
+    }
+
+    if (!isMulti) {
+        // Radio button behavior: if already selected, do nothing (or toggle off?)
+        // Usually, clicking another button should switch.
+        if (playerVote.includes(index)) {
+            playerVote = []; // Toggle off if clicked again
+        } else {
+            playerVote = [index];
+        }
+        return;
+    }
+
+    // Toggle logic for multi-choice
+    const idx = playerVote.indexOf(index);
+    if (idx > -1) {
+        playerVote.splice(idx, 1);
+    } else {
+        playerVote.push(index);
+    }
+}
+export function setNickname(name) {
+    nickname = name;
+    localStorage.setItem('cdl_nickname', name);
+}
 export function setIsMuted(muted) { isMuted = muted; }
 
 export function saveProgress() {

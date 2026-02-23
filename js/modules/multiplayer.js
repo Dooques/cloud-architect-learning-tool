@@ -1,13 +1,34 @@
 import * as CONST from '../core/constants.js';
 import * as STATE from '../core/state.js';
+import * as AUDIO from './audio.js';
 
 let handleAnswerCallback = null;
+let lastTotalVotes = 0;
+let pollInterval = null;
 
 export function setAnswerHandler(callback) {
     handleAnswerCallback = callback;
 }
 
+export async function registerNickname(nickname) {
+    console.log("Registering nickname:", nickname);
+    try {
+        await fetch('/api/set_nickname', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ userId: STATE.userId, nickname: nickname })
+        });
+    } catch (e) {
+        console.error("Failed to register nickname:", e);
+    }
+}
+
 export function pollGameState() {
+    if (pollInterval) {
+        console.log("Polling already active.");
+        return pollInterval;
+    }
+
     const poll = () => {
         const url = `/api/state?userId=${STATE.userId}`;
 
@@ -33,14 +54,49 @@ export function pollGameState() {
                 }
 
                 if (STATE.gameMode === 'host') {
-                    if (CONST.hostPlayerCount) CONST.hostPlayerCount.textContent = count;
+                    if (CONST.hostPlayerCount) {
+                        // Use participant_count for the "waiting room" feel
+                        CONST.hostPlayerCount.textContent = state.participant_count || 0;
+                    }
 
-                    if (state.status === 'voting') {
-                        updateHostButtonCounts(state.vote_counts, count);
+                    // Update Player List
+                    if (CONST.playerList && state.nicknames) {
+                        renderPlayerList(state.nicknames, state.host_id, CONST.playerList);
+                    }
+
+                    if (state.status === 'voting' || state.status === 'revealed') {
+                        updateHostButtonCounts(state.vote_counts, count, state.votes, state.nicknames);
+
+                        // Live Summary for Host
+                        if (state.status === 'voting') {
+                            renderLiveSummary(state.votes, state.nicknames, state.host_id, CONST.hostLiveSummary);
+                        } else {
+                            if (CONST.hostLiveSummary) CONST.hostLiveSummary.classList.add('hidden');
+                        }
+
+                        // Sound for host: If total vote count increased
+                        const currentTotalVotes = Object.keys(state.votes || {}).length;
+                        if (currentTotalVotes > lastTotalVotes) {
+                            console.log(`DEBUG: New vote detected (${currentTotalVotes}). Triggering sound.`);
+                            AUDIO.playPopSound();
+                        }
+                        lastTotalVotes = currentTotalVotes;
+                    } else {
+                        lastTotalVotes = 0; // Reset for next question
                     }
                 }
                 else if (STATE.gameMode === 'player') {
                     updatePlayerUI(state);
+
+                    // Live Summary for Player
+                    if (state.status === 'voting') {
+                        renderLiveSummary(state.votes, state.nicknames, state.host_id, CONST.playerLiveSummary);
+                    } else {
+                        if (CONST.playerLiveSummary) CONST.playerLiveSummary.classList.add('hidden');
+                    }
+                    if (CONST.participantPlayerList && state.nicknames) {
+                        renderPlayerList(state.nicknames, state.host_id, CONST.participantPlayerList);
+                    }
                 }
             })
             .catch(e => {
@@ -53,7 +109,14 @@ export function pollGameState() {
     };
 
     poll();
-    return setInterval(poll, 1000);
+    pollInterval = setInterval(poll, 1000);
+    return pollInterval;
+} export function stopPolling() {
+    if (pollInterval) {
+        clearInterval(pollInterval);
+        pollInterval = null;
+        console.log("Polling stopped.");
+    }
 }
 
 export function checkHostAvailability(state) {
@@ -72,27 +135,12 @@ export function checkHostAvailability(state) {
     }
 }
 
-export function updateHostButtonCounts(counts, totalPlayers) {
-    const buttons = CONST.optionsContainer.querySelectorAll('.option-btn');
-    buttons.forEach((btn, idx) => {
-        const pill = btn.querySelector('.vote-pill');
-        if (pill) {
-            const count = counts[idx] || 0;
-            pill.textContent = `${count} of ${totalPlayers}`;
-        }
-    });
+export function updateHostButtonCounts(counts, totalPlayers, votes, nicknames) {
+    // Votes are now only shown in the live summary at the bottom.
 }
 
-export function updatePlayerButtonCounts(counts, totalPlayers) {
-    if (!CONST.playerOptions) return;
-    const buttons = CONST.playerOptions.querySelectorAll('.option-btn');
-    buttons.forEach((btn, idx) => {
-        const pill = btn.querySelector('.vote-pill');
-        if (pill) {
-            const count = counts[idx] || 0;
-            pill.textContent = `${count} of ${totalPlayers}`;
-        }
-    });
+export function updatePlayerButtonCounts(counts, totalPlayers, votes, nicknames) {
+    // Votes are now only shown in the live summary at the bottom.
 }
 
 export function updatePlayerUI(state) {
@@ -111,7 +159,7 @@ export function updatePlayerUI(state) {
     // Feature: Host Connectivity Tracking
     if (CONST.hostStatusBadge) {
         if (state.host_id) {
-            CONST.hostStatusBadge.textContent = "Host Online";
+            CONST.hostStatusBadge.textContent = STATE.nickname ? `${STATE.nickname} (Online)` : "Host Online";
             CONST.hostStatusBadge.style.background = "rgba(52, 168, 83, 0.1)";
             CONST.hostStatusBadge.style.color = "var(--secondary)";
         } else {
@@ -121,8 +169,10 @@ export function updatePlayerUI(state) {
         }
     }
 
-    if (!state.question) {
-        if (CONST.playerQuestionDisplay) CONST.playerQuestionDisplay.textContent = "";
+    if (!state.question || state.status === 'waiting') {
+        if (CONST.playerQuestionDisplay) CONST.playerQuestionDisplay.classList.add('hidden');
+        if (CONST.participantWaitingRoom) CONST.participantWaitingRoom.classList.remove('hidden');
+
         if (CONST.playerStatusBadge) {
             CONST.playerStatusBadge.textContent = "Waiting for Host... ⏳";
             CONST.playerStatusBadge.style.background = "rgba(66, 133, 244, 0.05)";
@@ -132,7 +182,9 @@ export function updatePlayerUI(state) {
         return;
     }
 
+    if (CONST.participantWaitingRoom) CONST.participantWaitingRoom.classList.add('hidden');
     if (CONST.playerQuestionDisplay) {
+        CONST.playerQuestionDisplay.classList.remove('hidden');
         CONST.playerQuestionDisplay.textContent = state.question.question;
     }
 
@@ -159,35 +211,41 @@ export function updatePlayerUI(state) {
                 textSpan.textContent = opt;
                 btn.appendChild(textSpan);
 
-                // Add vote pill (for participants too!)
-                const pill = document.createElement('span');
-                pill.className = 'vote-pill';
-                pill.textContent = `0 of ${state.total_players}`;
-                btn.appendChild(pill);
-
                 btn.onclick = () => {
-                    STATE.setPlayerVote(idx);
+                    const isMulti = state.question.correct.length > 1;
+                    STATE.setPlayerVote(idx, isMulti);
+                    AUDIO.playPopSound();
+
                     fetch('/api/vote', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ userId: STATE.userId, voteIndex: idx })
+                        body: JSON.stringify({ userId: STATE.userId, voteIndices: STATE.playerVote })
                     });
 
-                    Array.from(CONST.playerOptions.children).forEach(c => {
-                        c.classList.remove('selected');
-                        c.style.opacity = '0.5';
+                    // Highlight all selected
+                    Array.from(CONST.playerOptions.children).forEach((c, i) => {
+                        if (STATE.playerVote.includes(i)) {
+                            c.classList.add('selected');
+                            c.style.opacity = '1';
+                        } else {
+                            c.classList.remove('selected');
+                            c.style.opacity = '0.6';
+                        }
                     });
-                    btn.classList.add('selected');
-                    btn.style.opacity = '1';
                 };
                 CONST.playerOptions.appendChild(btn);
             });
         }
 
-        // Sync counts
-        updatePlayerButtonCounts(state.vote_counts, state.total_players);
+        // Sync counts and names
+        updatePlayerButtonCounts(state.vote_counts, state.total_players, state.votes, state.nicknames);
     }
     else if (state.status === 'revealed') {
+        // Show options but disabled, and show names
+        CONST.playerOptions.classList.remove('hidden');
+        updatePlayerButtonCounts(state.vote_counts, state.total_players, state.votes, state.nicknames);
+        Array.from(CONST.playerOptions.children).forEach(btn => btn.disabled = true);
+
         if (CONST.playerStatusBadge) {
             CONST.playerStatusBadge.textContent = "Results in! ✅";
             CONST.playerStatusBadge.style.background = "rgba(52, 168, 83, 0.1)";
@@ -196,12 +254,16 @@ export function updatePlayerUI(state) {
         CONST.playerOptions.classList.add('hidden');
         CONST.playerResultContainer.classList.remove('hidden');
 
-        const isCorrect = STATE.playerVote === state.question.correct;
+        const correctIndices = state.question.correct || [];
+        const userIndices = STATE.playerVote || [];
+        const isCorrect = correctIndices.length === userIndices.length &&
+            correctIndices.every(val => userIndices.includes(val));
+
         const emoji = document.getElementById('result-emoji');
         const rText = document.getElementById('result-text');
         const cText = document.getElementById('correct-answer-text');
 
-        if (STATE.playerVote === null) {
+        if (userIndices.length === 0) {
             if (emoji) emoji.textContent = '😐';
             if (rText) rText.textContent = 'Did not vote';
         } else {
@@ -213,8 +275,8 @@ export function updatePlayerUI(state) {
         }
         if (cText) {
             const letters = ['A', 'B', 'C', 'D'];
-            const correctLetter = letters[state.question.correct];
-            cText.textContent = `Correct answer was ${correctLetter}`;
+            const correctLetters = correctIndices.map(i => letters[i]).join(" and ");
+            cText.textContent = `Correct answer was ${correctLetters}`;
         }
     }
 }
@@ -225,4 +287,87 @@ export function acceptVote() {
     } else {
         console.error("Answer handler not set in multiplayer module.");
     }
+}
+
+function renderPlayerList(nicknames, hostId, container) {
+    if (!container) return;
+    container.innerHTML = '';
+    const entries = Object.entries(nicknames);
+
+    if (entries.length <= 1) {
+        if (container === CONST.participantPlayerList) {
+            container.innerHTML = '<span style="color: var(--text-light); font-size: 0.8rem;">You are the first to join! 🌟</span>';
+        } else {
+            container.innerHTML = '<span style="color: var(--text-light); font-size: 0.9rem; font-style: italic;">Waiting for participants to join... ⏳</span>';
+        }
+        return;
+    }
+
+    entries.forEach(([uid, name]) => {
+        if (uid === hostId) {
+            if (CONST.hostNameDisplay) {
+                CONST.hostNameDisplay.textContent = `Host: ${name}`;
+            }
+            return; // Don't show host in participant list
+        }
+
+        const tag = document.createElement('span');
+        tag.className = 'badge';
+        tag.style.background = uid === STATE.userId ? 'rgba(66, 133, 244, 0.2)' : 'rgba(66, 133, 244, 0.1)';
+        tag.style.margin = '0.2rem';
+        tag.style.fontSize = '0.85rem';
+        tag.textContent = uid === STATE.userId ? `${name} (You)` : name;
+        container.appendChild(tag);
+    });
+}
+
+export function renderLiveSummary(votes, nicknames, hostId, container) {
+    if (!container) return;
+    if (!votes || !nicknames) {
+        container.classList.add('hidden');
+        return;
+    }
+
+    container.classList.remove('hidden');
+    container.innerHTML = `<p style="font-weight: bold; font-size: 0.8rem; margin-bottom: 0.5rem; color: var(--primary);">Votes:</p>`;
+
+    const list = document.createElement('div');
+    list.style.display = 'flex';
+    list.style.flexDirection = 'column';
+    list.style.gap = '0.3rem';
+    list.style.fontSize = '0.75rem';
+
+    const letters = ['A', 'B', 'C', 'D'];
+
+    Object.entries(nicknames).forEach(([uid, name]) => {
+        const item = document.createElement('div');
+        item.style.display = 'flex';
+        item.style.justifyContent = 'space-between';
+
+        const nameSpan = document.createElement('span');
+        let displayName = name;
+        if (uid === STATE.userId) displayName += " (Me)";
+        if (uid === hostId) displayName += " (Host)";
+        nameSpan.textContent = displayName;
+
+        const voteSpan = document.createElement('span');
+        const userVotes = votes[uid];
+        if (userVotes && (Array.isArray(userVotes) ? userVotes.length > 0 : true)) {
+            const indices = Array.isArray(userVotes) ? userVotes : [userVotes];
+            const labels = indices.map(i => letters[parseInt(i)] || i).sort().join(', ');
+            voteSpan.textContent = labels;
+            voteSpan.style.color = 'var(--secondary)';
+            voteSpan.style.fontWeight = 'bold';
+        } else {
+            voteSpan.textContent = 'Waiting...';
+            voteSpan.style.color = 'var(--text-light)';
+            voteSpan.style.fontStyle = 'italic';
+        }
+
+        item.appendChild(nameSpan);
+        item.appendChild(voteSpan);
+        list.appendChild(item);
+    });
+
+    container.appendChild(list);
 }

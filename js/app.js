@@ -11,29 +11,111 @@ console.log("App Module Loading...");
 async function init() {
     console.log("Initializing App...");
     try {
-        // Decouple Multiplayer from Quiz
+        // Initial setup
         MULTIPLAYER.setAnswerHandler(QUIZ.handleAnswer);
-        console.log("Multiplayer handler set.");
-
         await QUIZ.loadQuestions();
-        console.log("Questions loaded.");
-
         SPEECH.initSpeech();
-        console.log("Speech initialized.");
-
-        // Initial UI Sync
         STATE.updateScoreUI(CONST.scoreDisplay);
-        console.log("UI synced.");
 
-        // Attach listeners after init is successful
+        // Routing: Sync mode with URL
+        const path = window.location.pathname;
+        if (path.startsWith('/host')) {
+            STATE.setGameMode('host');
+        } else if (path.startsWith('/join')) {
+            STATE.setGameMode('player');
+        } else if (path === '/singleplayer') {
+            STATE.setGameMode('single');
+        } else {
+            STATE.setGameMode('single'); // Default or home
+        }
+
+        if (CONST.nicknameInput) {
+            CONST.nicknameInput.value = STATE.nickname;
+        }
+
         attachEventListeners();
-        console.log("Event listeners attached.");
 
-        // Start polling for host availability early
-        MULTIPLAYER.pollGameState();
+        // Initial View Sync
+        syncViewWithRoute();
+
+        // Start polling only if in a multiplayer mode
+        if (STATE.gameMode !== 'single' && path !== '/') {
+            MULTIPLAYER.pollGameState();
+        }
 
     } catch (error) {
         console.error("CRITICAL INITIALIZATION ERROR:", error);
+    }
+}
+
+function syncViewWithRoute() {
+    const path = window.location.pathname;
+    console.log("Syncing view with path:", path);
+
+    // Hide all main screens first
+    const screens = [
+        CONST.startScreen, CONST.quizScreen, CONST.playerView,
+        CONST.waitingRoom, CONST.revisionScreen, CONST.joinNicknameScreen
+    ];
+    screens.forEach(s => {
+        if (s) {
+            s.classList.remove('active');
+            s.classList.add('hidden');
+        }
+    });
+
+    if (path.startsWith('/host')) {
+        STATE.setGameMode('host');
+        const hasConfirmed = sessionStorage.getItem('cdl_nickname_confirmed') === 'true';
+        if (!hasConfirmed) {
+            if (CONST.nicknameTitle) CONST.nicknameTitle.textContent = "Hosting as? 🏠";
+            if (CONST.nicknameSubtitle) CONST.nicknameSubtitle.textContent = "Enter a nickname for your session.";
+            if (CONST.confirmJoinBtn) CONST.confirmJoinBtn.textContent = "Confirm & Host ➜";
+
+            CONST.joinNicknameScreen.classList.remove('hidden');
+            setTimeout(() => CONST.joinNicknameScreen.classList.add('active'), 10);
+            return;
+        }
+
+        const isAlreadyHosting = sessionStorage.getItem('cdl_is_hosting') === 'true';
+        if (isAlreadyHosting) {
+            CONST.quizScreen.classList.remove('hidden');
+            setTimeout(() => CONST.quizScreen.classList.add('active'), 10);
+        } else {
+            CONST.waitingRoom.classList.remove('hidden');
+            setTimeout(() => CONST.waitingRoom.classList.add('active'), 10);
+        }
+        MULTIPLAYER.pollGameState();
+    } else if (path.startsWith('/join')) {
+        STATE.setGameMode('player');
+        const hasConfirmed = sessionStorage.getItem('cdl_nickname_confirmed') === 'true';
+        if (hasConfirmed && STATE.nickname) {
+            CONST.playerView.classList.remove('hidden');
+            setTimeout(() => CONST.playerView.classList.add('active'), 100);
+            MULTIPLAYER.pollGameState();
+        } else {
+            if (CONST.nicknameTitle) CONST.nicknameTitle.textContent = "What's your name? 🤔";
+            if (CONST.nicknameSubtitle) CONST.nicknameSubtitle.textContent = "Enter a nickname to join the game.";
+            if (CONST.confirmJoinBtn) CONST.confirmJoinBtn.textContent = "Confirm & Join ➜";
+
+            CONST.joinNicknameScreen.classList.remove('hidden');
+            setTimeout(() => CONST.joinNicknameScreen.classList.add('active'), 10);
+        }
+    } else if (path === '/singleplayer') {
+        // For singleplayer, we usually start at the quiz screen
+        CONST.quizScreen.classList.remove('hidden');
+        setTimeout(() => CONST.quizScreen.classList.add('active'), 10);
+    } else {
+        // Default / Home
+        CONST.startScreen.classList.remove('hidden');
+        setTimeout(() => CONST.startScreen.classList.add('active'), 10);
+
+        // Reset state visual if needed
+        Array.from(CONST.startScreen.children).forEach(child => {
+            if (child.id !== 'big-message' && !child.classList.contains('background-animation')) {
+                child.style.display = '';
+            }
+        });
     }
 }
 
@@ -56,11 +138,15 @@ function startGame() {
     console.log("Starting game. Mode:", STATE.gameMode, "Muted:", STATE.isMuted);
 
     if (STATE.gameMode === 'host') {
+        sessionStorage.setItem('cdl_is_hosting', 'true');
+        history.pushState({ mode: 'host' }, '', '/host');
         fetch('/api/broadcast', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ message: "Ok, let's get started!" })
         });
+    } else if (STATE.gameMode === 'single') {
+        history.pushState({ mode: 'single' }, '', '/singleplayer');
     }
 
     SPEECH.speak("Ok, let's get started!", () => {
@@ -88,6 +174,53 @@ function startGame() {
     if (CONST.bigMessage) {
         CONST.bigMessage.classList.remove('hidden');
         CONST.bigMessage.style.display = 'block';
+    }
+}
+
+function returnToHome() {
+    console.log("Returning to home screen...");
+    SPEECH.stopSpeaking();
+
+    // Reset UI Screens
+    const screens = [CONST.quizScreen, CONST.playerView, CONST.waitingRoom, CONST.revisionScreen];
+    screens.forEach(screen => {
+        if (screen) {
+            screen.classList.remove('active');
+            screen.classList.add('hidden');
+        }
+    });
+
+    if (CONST.startScreen) {
+        CONST.startScreen.classList.remove('hidden');
+        CONST.startScreen.classList.add('active');
+
+        // Restore start screen children hidden during startGame
+        Array.from(CONST.startScreen.children).forEach(child => {
+            if (child.id === 'big-message') {
+                child.classList.add('hidden');
+                child.style.display = 'none';
+            } else if (!child.classList.contains('background-animation')) {
+                child.style.display = ''; // Restore default display (flex/block etc)
+            }
+        });
+
+        // Move settings back if they were moved to quiz screen
+        if (CONST.settingsContainer) {
+            const settingsPlaceholder = CONST.startScreen.querySelector('.settings-container');
+            if (!settingsPlaceholder) {
+                // Insert before the "Turn up your volume" subtitle if possible
+                const subtitle = CONST.startScreen.querySelector('.subtitle');
+                if (subtitle) {
+                    CONST.startScreen.insertBefore(CONST.settingsContainer, subtitle);
+                } else {
+                    CONST.startScreen.appendChild(CONST.settingsContainer);
+                }
+            }
+        }
+    }
+
+    if (CONST.quizSettingsMount) {
+        CONST.quizSettingsMount.classList.add('hidden');
     }
 }
 
@@ -120,13 +253,10 @@ function attachEventListeners() {
                 .then(r => {
                     if (r.ok) {
                         STATE.setGameMode('host');
-                        CONST.startScreen.classList.remove('active');
-                        CONST.startScreen.classList.add('hidden');
-                        CONST.waitingRoom.classList.remove('hidden');
-                        CONST.waitingRoom.classList.add('active');
-
-                        // Reset game state for the new session
-                        fetch('/api/reset', { method: 'POST' });
+                        sessionStorage.removeItem('cdl_is_hosting');
+                        sessionStorage.removeItem('cdl_nickname_confirmed');
+                        history.pushState({ mode: 'host' }, '', '/host');
+                        syncViewWithRoute();
                     } else {
                         r.json().then(data => {
                             const hostTag = data.hostId ? `(ID: ${data.hostId})` : "";
@@ -155,11 +285,38 @@ function attachEventListeners() {
         CONST.joinBtn.onclick = () => {
             console.log("Join Button Clicked");
             STATE.setGameMode('player');
-            CONST.startScreen.classList.remove('active');
-            CONST.startScreen.classList.add('hidden');
-            CONST.playerView.classList.remove('hidden');
-            CONST.playerView.classList.add('active');
-            MULTIPLAYER.pollGameState();
+            history.pushState({ mode: 'join' }, '', '/join');
+            syncViewWithRoute();
+        };
+    }
+
+    if (CONST.confirmJoinBtn) {
+        CONST.confirmJoinBtn.onclick = () => {
+            const name = CONST.nicknameInput.value.trim();
+            if (!name) {
+                alert("Please enter a nickname!");
+                return;
+            }
+            STATE.setNickname(name);
+            sessionStorage.setItem('cdl_nickname_confirmed', 'true');
+            MULTIPLAYER.registerNickname(name);
+
+            // Redirection logic based on current path
+            const path = window.location.pathname;
+            if (path.startsWith('/host')) {
+                STATE.setGameMode('host');
+            } else if (path.startsWith('/join')) {
+                STATE.setGameMode('player');
+            }
+
+            syncViewWithRoute();
+        };
+    }
+
+    if (CONST.backToHomeBtn) {
+        CONST.backToHomeBtn.onclick = () => {
+            history.pushState({ mode: 'home' }, '', '/');
+            syncViewWithRoute();
         };
     }
 
@@ -208,11 +365,26 @@ function attachEventListeners() {
     if (CONST.appTitle) {
         CONST.appTitle.style.cursor = 'pointer';
         CONST.appTitle.onclick = () => {
-            if (CONST.revisionScreen && !CONST.revisionScreen.classList.contains('hidden')) {
-                REVIEW.toggleReview();
-            }
+            history.pushState({ mode: 'home' }, '', '/');
+            sessionStorage.removeItem('cdl_is_hosting');
+            sessionStorage.removeItem('cdl_nickname_confirmed');
+            returnToHome();
         };
     }
+
+    if (CONST.exitQuizBtn) {
+        CONST.exitQuizBtn.onclick = () => {
+            sessionStorage.removeItem('cdl_nickname_confirmed');
+            MULTIPLAYER.stopPolling();
+            history.pushState({}, '', '/');
+            syncViewWithRoute();
+        };
+    }
+
+    // Handle back button
+    window.onpopstate = () => {
+        syncViewWithRoute();
+    };
 }
 
 // Initialize the app when the DOM is ready
